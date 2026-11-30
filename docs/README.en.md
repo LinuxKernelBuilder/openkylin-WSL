@@ -1,6 +1,6 @@
 # openKylin on WSL 2
 
-Build a gzip-compressed Linux root filesystem with WSL first-run configuration. The native `.wsl` package and the importable `.tar.gz` contain identical bytes. The default build bootstraps Huanghe 3.0 from signed package repositories. An optional preset consumes a pinned Nile 2.0 archive from LinuxKernelBuilder/openkylin-rootfs.
+Build a gzip-compressed Linux root filesystem with WSL first-run configuration. The native `.wsl` package and the importable `.tar.gz` contain identical bytes. The default build bootstraps Nile 2.0 from signed package repositories. Huanghe 3.0 uses the checksum-pinned official WSL image, removes its preconfigured account, locks root and reinstalls the same systemd build to recover its dpkg metadata. An optional preset consumes a pinned Nile 2.0 archive from LinuxKernelBuilder/openkylin-rootfs.
 
 ## Build
 
@@ -8,12 +8,12 @@ Use Bash and a native Linux Docker engine matching the requested architecture. T
 
 ```bash
 ./build-wsl.sh --help
-./build-wsl.sh --suite huanghe --arch amd64 --output dist-3
+./build-wsl.sh --suite huanghe --arch amd64 --source official --output dist-3
 ./build-wsl.sh --suite nile --arch amd64 --source upstream --output dist-2
 (cd dist-3 && sha256sum -c SHA256SUMS)
 ```
 
-Huanghe also has a native ARM64 Linux build job. Windows coverage is x64 only. The suite, architecture and source combinations are explicitly enumerated in the CLI. Each job builds a base configuration. A mirror override must use HTTPS, for example `--mirror https://mirrors.hust.edu.cn/openkylin`.
+Nile has a native ARM64 Linux base build and an AMD64 network profile. Windows coverage is x64 only. The suite, architecture and source combinations are explicitly enumerated in the CLI. Use the Actions manual build form to select suite, architecture, source and profile. A mirror override must use HTTPS, for example `--mirror https://mirrors.hust.edu.cn/openkylin`.
 
 ## Install
 

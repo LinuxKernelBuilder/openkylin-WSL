@@ -10,7 +10,7 @@ from pathlib import Path
 
 MIRROR = "https://mirrors.dotsrc.org/openkylin"
 KEY_DEB = "openkylin-keyring_2022.05.12-ok3_all.deb"
-KEY_SHA = "b98ea294fa06d583c5950818b7fd5932ad1f5ced4f6987da3e04aae0f9d46ea6"
+DEB_SHA256 = "b98ea294fa06d583c5950818b7fd5932ad1f5ced4f6987da3e04aae0f9d46ea6"
 
 
 def fetch(url, dest):
@@ -28,7 +28,7 @@ def snapshot():
         root = Path(tmp)
         deb = root / "key.deb"
         fetch(f"{MIRROR}/pool/main/o/openkylin-keyring/{KEY_DEB}", deb)
-        if hashlib.sha256(deb.read_bytes()).hexdigest() != KEY_SHA:
+        if hashlib.sha256(deb.read_bytes()).hexdigest() != DEB_SHA256:
             raise ValueError("Archive keyring package digest changed")
         subprocess.run(["dpkg-deb", "-x", deb, root], check=True)
         key = root / "usr/share/keyrings/openkylin-archive-keyring.gpg"
@@ -48,7 +48,10 @@ def snapshot():
                     raise ValueError(f"Missing signed index in {pocket}")
                 packages[pocket] = indices
         listing = root / "versions.html"
-        fetch("https://releases.openkylin.top/", listing)
+        try:
+            fetch("https://releases.openkylin.top/", listing)
+        except subprocess.CalledProcessError:
+            fetch("https://mirror.nju.edu.cn/openkylin-cdimage/", listing)
         versions = sorted(set(re.findall(r'href="(\d+\.\d+[^"/]*)/"', listing.read_text())))
         if not versions:
             raise ValueError("Official release directory format changed")

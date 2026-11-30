@@ -1,5 +1,7 @@
 """Exercise the exact downloaded images on a disposable x64 Windows WSL2 runner."""
 import hashlib
+import json
+import statistics
 import re
 import secrets
 import subprocess
@@ -50,6 +52,7 @@ def smoke(dist):
             if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
                 raise ValueError(f"Checksum failed for {name}")
     wsl("--version")
+    cold_starts = []
     for native in (True, False):
         name = "openKylin-test-" + uuid.uuid4().hex
         with tempfile.TemporaryDirectory() as temp:
@@ -69,9 +72,25 @@ def smoke(dist):
                     wsl("--import", name, temp, dist / (stem + ".tar.gz"), "--version", "2")
                 wsl("-d", name, "-u", "root", "--", "grep", "-Fx", "systemd", "/proc/1/comm")
                 wsl("-d", name, "-u", "root", "--", "grep", "-i", "WSL2", "/proc/sys/kernel/osrelease")
-                wsl("-d", name, "-u", "root", "--", "dpkg", "--audit")
+                wsl("-d", name, "-u", "root", "--", "systemd-run", "--wait", "--collect", "/bin/true")
+                audit = wsl("-d", name, "-u", "root", "--", "dpkg", "--audit", capture=True)
+                if audit:
+                    raise RuntimeError(audit)
+                if native:
+                    for _ in range(3):
+                        wsl("--terminate", name)
+                        start = time.monotonic()
+                        if wsl("-d", name, "--", "id", "-u", capture=True) != "1000":
+                            raise RuntimeError("Default user did not survive restart")
+                        cold_starts.append(round(time.monotonic() - start, 3))
             finally:
                 subprocess.run(["wsl.exe", "--unregister", name], timeout=60)
+
+    Path("wsl-test.json").write_text(json.dumps({
+        "native_install": "passed", "interactive_oobe": "passed", "tar_import": "passed",
+        "systemd_transient_service": "passed", "restart_seconds": cold_starts,
+        "median_restart_seconds": statistics.median(cold_starts)
+    }, indent=2))
 
 
 if __name__ == "__main__":

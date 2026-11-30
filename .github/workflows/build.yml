@@ -91,6 +91,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends expect
           image=$(docker import dist/*.tar.gz)
           expect tests/oobe.exp "$image"
+          docker run --rm "$image" bash -ec '
+            apt-get -o APT::Update::Error-Mode=any update
+            apt-get -y --no-install-recommends install hello
+            hello
+            apt-get -y purge hello
+            apt-get check
+          '
       - if: matrix.suite == 'huanghe'
         name: Scan release-candidate package inventory
         run: |
@@ -128,3 +135,8 @@ jobs:
       - run: |
           py -3.12 -m pip install --only-binary=:all: --no-deps --require-hashes -r tests/windows-requirements.txt
       - run: py -3.12 tests/windows.py dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-test-${{ matrix.artifact }}
+          path: wsl-test.json
+          if-no-files-found: error

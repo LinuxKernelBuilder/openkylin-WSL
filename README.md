@@ -1,6 +1,6 @@
 # openKylin on WSL 2
 
-从 openKylin 签名软件源制作根文件系统，打包为可双击安装的 `.wsl` 和可供 `wsl --import` 使用的 `.tar.gz`。两种扩展名对应相同内容。首次启动时自行创建普通用户和密码，WSL 启用 systemd。
+从签名软件源构建 Nile，或校验并适配固定版本的上游镜像，打包为可双击安装的 `.wsl` 和可供 `wsl --import` 使用的 `.tar.gz`。两种扩展名对应相同内容。首次启动时自行创建普通用户和密码，WSL 启用 systemd。
 
 [English guide](docs/README.en.md) · [软件源、签名与安全说明](SECURITY.md) · [各提交的实际测试结果](../../actions/workflows/build.yml)
 
@@ -8,8 +8,9 @@
 
 | 系统 | 架构 | 输入 | 自动验证 |
 | --- | --- | --- | --- |
-| 3.0 Huanghe | AMD64 | 签名 APT 软件源，minbase 加 WSL 必需包 | Linux 构建、WSL 2 安装及导入 |
-| 3.0 Huanghe | ARM64 | 同上，原生 ARM64 构建机 | Linux 构建；Windows ARM64 待实测 |
+| 3.0 Huanghe | AMD64 | 官方 WSL 输入，固定摘要，清除预设账户并修复 systemd 软件包记录 | Linux 构建、WSL 2 安装及导入 |
+| 2.0 Nile | AMD64 | 签名 APT，基础版或网络工具版 | 原生 Linux 构建、WSL 2 安装及导入 |
+| 2.0 Nile | ARM64 | 签名 APT，基础版 | 原生 Linux 构建和账户测试，Windows ARM64 待实测 |
 | 2.0 Nile | AMD64 | 关联仓库 v1.1.0 固定摘要的 RootFS | Linux 校验、WSL 2 安装及导入 |
 | Yangtze | AMD64 | 原有 Multistrap 配置 | 历史入口，独立于新版流程 |
 
@@ -48,12 +49,18 @@ wsl -d openKylin-import -u root -- /usr/lib/wsl/openkylin-oobe
 需要 Bash、Docker 和与目标架构相同的 Linux Docker 引擎。Docker Desktop 使用其 Linux 虚拟机。每次构建创建一个容器，所有软件包安装和根文件系统修改都在容器内完成。输出目录必须为新目录。
 
 ```bash
-./build-wsl.sh --suite huanghe --arch amd64 --output dist-huanghe
+./build-wsl.sh --suite huanghe --arch amd64 --source official --output dist-huanghe
 ./build-wsl.sh --suite nile --arch amd64 --source upstream --output dist-nile
 (cd dist-huanghe && sha256sum -c SHA256SUMS)
 ```
 
-ARM64 原生机器可将第一条的 `--arch` 改为 `arm64`。可用 `--mirror https://mirrors.hust.edu.cn/openkylin` 指定镜像站。所有镜像站使用同一套签名和摘要检查。每套产物包含双格式镜像、SHA-256 清单及 CycloneDX 软件包清单。
+默认构建 Nile 基础版。ARM64 原生机器可执行 `./build-wsl.sh --suite nile --arch arm64`。AMD64 可加 `--profile network` 安装 curl、iproute2 和 iputils-ping。可用 `--mirror https://mirrors.hust.edu.cn/openkylin` 指定镜像站。所有镜像站使用同一套签名和摘要检查。每套产物包含双格式镜像、SHA-256 清单及 CycloneDX 软件包清单。
+
+## Actions 自动化
+
+在 **Build and test WSL → Run workflow** 选择套件、架构、配置和输入来源。PR 运行受维护矩阵。每六小时检查上游，每周生成工程报告。发布标签工作流复用同一次运行已通过测试的镜像并生成草稿。
+
+[生命周期能力与启用条件](docs/automation.md)
 
 ## 历史构建
 

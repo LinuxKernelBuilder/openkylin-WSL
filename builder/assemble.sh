@@ -41,7 +41,11 @@ case "$source_mode" in
         check_digest 955e2f3d5992c08accfcc7f4b6ade665a64e690aece3dd19f89974875b0765a2 "$root/tmp/$deb"
         # shellcheck disable=SC2016 # Version is expanded by dpkg-query.
         [[ $(chroot "$root" dpkg-query -W -f='${Version}' systemd) == 259.5-ok1.5 ]]
-        chroot "$root" dpkg -i "/tmp/$deb"
+        # The maintainer scripts resolve descriptors via /proc/self/fd.
+        mount -t proc proc "$root/proc"
+        mount --bind /dev "$root/dev"
+        SYSTEMD_OFFLINE=1 chroot "$root" dpkg -i "/tmp/$deb"
+        umount "$root/dev" "$root/proc"
         rm "$root/tmp/$deb"
         chown 0:0 "$root"
         chmod 0755 "$root"
@@ -91,8 +95,9 @@ if [[ $profile == network ]]; then
     chroot "$root" curl --version
 fi
 python3 /builder/sbom.py "$root" "$stem" > "/out/$stem.cdx.json"
-tar --numeric-owner --sort=name --one-file-system --exclude='./dev/*' \
+python3 /builder/licenses.py "$root" "/out/$stem.cdx.json" > /out/package-licenses.json
+tar --numeric-owner --sort=name --one-file-system --exclude='./dev/*' --exclude='./run/*' --exclude='./tmp/*' \
     -C "$root" -cf - . | pigz -n > "/out/$stem.wsl"
 cd /out
 ln "$stem.wsl" "$stem.tar.gz"
-sha256sum "$stem.wsl" "$stem.tar.gz" "$stem.cdx.json" > SHA256SUMS
+sha256sum "$stem.wsl" "$stem.tar.gz" "$stem.cdx.json" package-licenses.json > SHA256SUMS
