@@ -5,7 +5,7 @@ usage() {
     cat <<'HELP'
 build-wsl.sh [--suite huanghe|nile] [--arch amd64|arm64]
              [--source packages|upstream] [--mirror HTTPS_URL] [--output NEW_DIR]
-Defaults: huanghe, native architecture, packages, dotsrc mirror, ./dist.
+Defaults: huanghe, native architecture, packages, suite-specific mirror, ./dist.
 Nile is available as the fixed upstream amd64 v1.1.0 input only.
 Requires Docker with a native Linux engine for the selected architecture.
 HELP
@@ -14,7 +14,7 @@ die() { echo "$*" >&2; exit 1; }
 suite=huanghe
 case $(uname -m) in x86_64) arch=amd64 ;; arm64|aarch64) arch=arm64 ;; *) arch=unsupported ;; esac
 source_mode=packages
-mirror=https://mirrors.dotsrc.org/openkylin
+mirror=
 output=dist
 while (( $# )); do
     case $1 in
@@ -33,6 +33,12 @@ case "$suite/$arch/$source_mode" in
     huanghe/amd64/packages|huanghe/arm64/packages|nile/amd64/upstream) ;;
     *) die "Unconfigured suite/architecture/source combination" ;;
 esac
+if [[ -z $mirror ]]; then
+    case $suite in
+        huanghe) mirror=https://archive.build.openkylin.top/openkylin ;;
+        nile) mirror=https://mirrors.dotsrc.org/openkylin ;;
+    esac
+fi
 [[ $mirror =~ ^https://[a-zA-Z0-9.-]+(/[a-zA-Z0-9._/-]+)?$ ]] || die "Expected an HTTPS mirror"
 [[ ! -e $output && ! -L $output ]] || die "Output already exists: $output"
 project=$(cd "$(dirname "$0")" && pwd)

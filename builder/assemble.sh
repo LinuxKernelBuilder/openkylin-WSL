@@ -15,7 +15,13 @@ for pocket in "$suite" "$suite-updates" "$suite-security"; do
 done
 case "$source_mode" in
     packages)
-        mmdebstrap --mode=root --variant=minbase --architectures="$arch" --keyring="$keyring" \
+        # Huanghe libc ships the x86-64 loader under /usr/lib64. The Ubuntu
+        # merged-usr hook only creates aliases for existing top-level dirs.
+        layout=()
+        # The hook receives the target directory from mmdebstrap.
+        # shellcheck disable=SC2016
+        if [[ $arch == amd64 ]]; then layout+=('--setup-hook=mkdir -p "$1/lib64"'); fi
+        mmdebstrap "${layout[@]}" --mode=root --variant=minbase --architectures="$arch" --keyring="$keyring" \
             --aptopt='Acquire::Retries "3"' --hook-dir=/usr/share/mmdebstrap/hooks/merged-usr \
             --include=apt,bash,ca-certificates,dbus,openkylin-keyring,passwd,sudo,systemd-sysv,util-linux \
             "$suite" "$root" "${sources[@]}"
