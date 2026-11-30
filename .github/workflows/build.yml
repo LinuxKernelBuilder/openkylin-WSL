@@ -3,45 +3,86 @@ on:
   pull_request:
   push:
     branches: [master]
-    tags: ['wsl-v*']
+  workflow_call:
   workflow_dispatch:
+    inputs:
+      suite:
+        type: choice
+        options: [all, nile, huanghe]
+        default: all
+      arch:
+        type: choice
+        options: [all, amd64, arm64]
+        default: all
+      profile:
+        type: choice
+        options: [all, base, network]
+        default: all
+      source:
+        type: choice
+        options: [all, packages, official, upstream]
+        default: all
 
 permissions:
   contents: read
 
 jobs:
   lint:
+    outputs:
+      linux: ${{ steps.plan.outputs.linux }}
+      windows: ${{ steps.plan.outputs.windows }}
+      has_windows: ${{ steps.plan.outputs.has_windows }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Exercise signed upstream observation
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/monitor.py "$RUNNER_TEMP/upstream.json"
+      - id: plan
+        env:
+          SUITE: ${{ inputs.suite || 'all' }}
+          ARCH: ${{ inputs.arch || 'all' }}
+          PROFILE: ${{ inputs.profile || 'all' }}
+          SOURCE: ${{ inputs.source || 'all' }}
+        run: python3 ci/matrix.py --suite "$SUITE" --arch "$ARCH" --profile "$PROFILE" --source "$SOURCE" >> "$GITHUB_OUTPUT"
       - run: |
           shellcheck -x build-wsl.sh builder/*.sh tests/image.sh overlay/usr/lib/wsl/openkylin-oobe
           curl -fsSL --retry 3 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$RUNNER_TEMP/lint.tar.gz"
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/lint.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/lint.tar.gz" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint"
-          python3 -m py_compile builder/*.py tests/*.py
+          python3 -m py_compile builder/*.py tests/*.py ci/*.py
           bash tests/cli.sh
   build:
     needs: lint
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - {suite: huanghe, arch: amd64, source: official, profile: base, runner: ubuntu-24.04}
-          - {suite: nile, arch: arm64, source: packages, profile: base, runner: ubuntu-24.04-arm}
-          - {suite: nile, arch: amd64, source: packages, profile: base, runner: ubuntu-24.04}
-          - {suite: nile, arch: amd64, source: packages, profile: network, runner: ubuntu-24.04}
-          - {suite: nile, arch: amd64, source: upstream, profile: base, runner: ubuntu-24.04}
+      matrix: ${{ fromJSON(needs.lint.outputs.linux) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: ./build-wsl.sh --suite ${{ matrix.suite }} --arch ${{ matrix.arch }} --source ${{ matrix.source }} --profile ${{ matrix.profile }}
+      - name: Assemble image
+        env:
+          SUITE: ${{ matrix.suite }}
+          ARCH: ${{ matrix.arch }}
+          SOURCE: ${{ matrix.source }}
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          set -o pipefail
+          ./build-wsl.sh --suite "$SUITE" --arch "$ARCH" --source "$SOURCE" --profile "$PROFILE" 2>&1 | tee "$RUNNER_TEMP/build.log"
+          echo "BUILD_SECONDS=$SECONDS" >> "$GITHUB_ENV"
+      - if: failure()
+        run: |
+          if [[ -f $RUNNER_TEMP/build.log ]]; then
+            python3 ci/diagnose.py "$RUNNER_TEMP/build.log" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - working-directory: dist
         run: sha256sum -c SHA256SUMS
       - name: Exercise first-user setup in the packaged Linux userspace
@@ -50,23 +91,32 @@ jobs:
           sudo apt-get install -y --no-install-recommends expect
           image=$(docker import dist/*.tar.gz)
           expect tests/oobe.exp "$image"
+      - if: matrix.suite == 'huanghe'
+        name: Scan release-candidate package inventory
+        run: |
+          bash ci/security.sh dist/*.cdx.json dist/security-report.json
+          (cd dist && sha256sum security-report.json >> SHA256SUMS)
+      - env:
+          RECIPE: ${{ matrix.artifact }}
+        run: |
+          python3 ci/report.py dist
+          cat dist/build-info.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.suite }}-${{ matrix.arch }}-${{ matrix.source }}-${{ matrix.profile }}
+          name: ${{ matrix.artifact }}
           path: dist/
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
 
   windows:
-    needs: build
-    if: ${{ !cancelled() && needs.build.result != 'skipped' }}
+    needs: [lint, build]
+    if: ${{ !cancelled() && needs.lint.outputs.has_windows == 'true' && needs.build.result != 'skipped' }}
     runs-on: windows-2025
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix:
-        artifact: [huanghe-amd64-official-base, nile-amd64-packages-base, nile-amd64-upstream-base]
+      matrix: ${{ fromJSON(needs.lint.outputs.windows) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,25 +128,3 @@ jobs:
       - run: |
           py -3.12 -m pip install --only-binary=:all: --no-deps --require-hashes -r tests/windows-requirements.txt
       - run: py -3.12 tests/windows.py dist
-
-  release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/wsl-v')
-    needs: windows
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: huanghe-amd64-official-base
-          path: dist
-      - run: cd dist && sha256sum -c SHA256SUMS
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-checksums: dist/SHA256SUMS
-      - name: Prepare draft for maintainer review
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$GITHUB_REF_NAME" --generate-notes dist/*

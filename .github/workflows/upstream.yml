@@ -1,0 +1,49 @@
+name: Monitor upstream inputs
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: observe-upstream
+  cancel-in-progress: false
+
+jobs:
+  observe:
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/monitor.py inputs.json
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prior=$(gh run list --workflow upstream.yml --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -n $prior ]]; then
+            gh run download "$prior" --name upstream-state --dir previous
+          fi
+          if cmp -s previous/inputs.json inputs.json; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+            echo 'Signed package indexes and monitored upstream releases are unchanged.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+            echo 'Observed new input state. See the upstream-state artifact.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upstream-state
+          path: inputs.json
+          retention-days: 30
+  validate:
+    needs: observe
+    if: needs.observe.outputs.changed == 'true'
+    uses: ./.github/workflows/build.yml

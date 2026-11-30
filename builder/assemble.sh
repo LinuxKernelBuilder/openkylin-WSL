@@ -36,7 +36,8 @@ case "$source_mode" in
         # The official image omits systemd's dpkg file list and maintainer files.
         # Reinstall exactly its installed build from the verified Huanghe index.
         deb=systemd_259.5-ok1.5_amd64.deb
-        fetch "https://archive.openkylin.top/openkylin/pool/main/s/systemd/$deb" "$root/tmp/$deb"
+        fetch "https://files.build.openkylin.top/8580865/$deb" "$root/tmp/$deb" ||
+            fetch "https://archive.openkylin.top/openkylin/pool/main/s/systemd/$deb" "$root/tmp/$deb"
         check_digest 955e2f3d5992c08accfcc7f4b6ade665a64e690aece3dd19f89974875b0765a2 "$root/tmp/$deb"
         # shellcheck disable=SC2016 # Version is expanded by dpkg-query.
         [[ $(chroot "$root" dpkg-query -W -f='${Version}' systemd) == 259.5-ok1.5 ]]
