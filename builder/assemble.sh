@@ -4,7 +4,7 @@ export LC_ALL=C DEBIAN_FRONTEND=noninteractive
 suite=$1 arch=$2 source_mode=$3 mirror=$4 profile=$5
 keyring=/usr/share/keyrings/openkylin-archive-keyring.gpg
 root=/build/root
-mkdir -p "$root" /out
+mkdir -p "$root" /out /cache
 cd /build
 # shellcheck source=builder/archive.sh
 source /builder/archive.sh
@@ -30,15 +30,14 @@ case "$source_mode" in
         ;;
     official)
         asset=openKylin-3.0-wsl-amd64.wsl
-        fetch "https://mirror.nju.edu.cn/openkylin-cdimage/3.0/$asset" "$asset"
-        check_digest d6d0d708c54bbc643961aba21d74c0b18270715bdf2266ecec3bc55f486d07d4 "$asset"
+        pinned_file "$asset" d6d0d708c54bbc643961aba21d74c0b18270715bdf2266ecec3bc55f486d07d4 \
+            "https://mirror.nju.edu.cn/openkylin-cdimage/3.0/$asset" "https://releases.openkylin.top/3.0/$asset"
         tar --numeric-owner -xzf "$asset" -C "$root"
         # The official image omits systemd's dpkg file list and maintainer files.
         # Reinstall exactly its installed build from the verified Huanghe index.
         deb=systemd_259.5-ok1.5_amd64.deb
-        fetch "https://files.build.openkylin.top/8580865/$deb" "$root/tmp/$deb" ||
-            fetch "https://archive.openkylin.top/openkylin/pool/main/s/systemd/$deb" "$root/tmp/$deb"
-        check_digest 955e2f3d5992c08accfcc7f4b6ade665a64e690aece3dd19f89974875b0765a2 "$root/tmp/$deb"
+        pinned_file "$root/tmp/$deb" 955e2f3d5992c08accfcc7f4b6ade665a64e690aece3dd19f89974875b0765a2 \
+            "https://files.build.openkylin.top/8580865/$deb" "https://archive.openkylin.top/openkylin/pool/main/s/systemd/$deb"
         # shellcheck disable=SC2016 # Version is expanded by dpkg-query.
         [[ $(chroot "$root" dpkg-query -W -f='${Version}' systemd) == 259.5-ok1.5 ]]
         # The maintainer scripts resolve descriptors via /proc/self/fd.
@@ -56,8 +55,8 @@ case "$source_mode" in
         ;;
     upstream)
         asset=openkylin-rootfs-amd64.tar.gz
-        fetch "https://github.com/LinuxKernelBuilder/openkylin-rootfs/releases/download/v1.1.0/$asset" "$asset"
-        check_digest ec8508c53f7ceaed42aca63c1d3f1e275cd75f93606c283db1fae9a03552c8cf "$asset"
+        pinned_file "$asset" ec8508c53f7ceaed42aca63c1d3f1e275cd75f93606c283db1fae9a03552c8cf \
+            "https://github.com/LinuxKernelBuilder/openkylin-rootfs/releases/download/v1.1.0/$asset"
         tar --numeric-owner -xzf "$asset" -C "$root"
         ;;
     *) exit 2 ;;

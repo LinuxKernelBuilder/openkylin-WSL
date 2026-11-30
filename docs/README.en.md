@@ -13,7 +13,7 @@ Use Bash and a native Linux Docker engine matching the requested architecture. T
 (cd dist-3 && sha256sum -c SHA256SUMS)
 ```
 
-Nile has a native ARM64 Linux base build and an AMD64 network profile. Windows coverage is x64 only. The suite, architecture and source combinations are explicitly enumerated in the CLI. Use the Actions manual build form to select suite, architecture, source and profile. A mirror override must use HTTPS, for example `--mirror https://mirrors.hust.edu.cn/openkylin`.
+Nile has a native ARM64 Linux base build and an AMD64 network profile. Windows x64 installation is required. A separate Windows ARM64 job probes its WSL 2 kernel and only records an image pass after real installation. The suite, architecture and source combinations are explicitly enumerated in the CLI. Use the Actions manual build form to select suite, architecture, source and profile. A mirror override must use HTTPS, for example `--mirror https://mirrors.hust.edu.cn/openkylin`.
 
 ## Install
 

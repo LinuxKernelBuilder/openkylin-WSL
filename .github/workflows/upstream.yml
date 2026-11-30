@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       changed: ${{ steps.compare.outputs.changed }}
+      suite: ${{ steps.compare.outputs.suite }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,15 +30,10 @@ jobs:
         run: |
           prior=$(gh run list --workflow upstream.yml --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
           if [[ -n $prior ]]; then
-            gh run download "$prior" --name upstream-state --dir previous
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prior/artifacts" --jq '[.artifacts[] | select(.name == "upstream-state" and .expired == false)] | length')
+            if [[ $count != 0 ]]; then gh run download "$prior" --name upstream-state --dir previous; fi
           fi
-          if cmp -s previous/inputs.json inputs.json; then
-            echo 'changed=false' >> "$GITHUB_OUTPUT"
-            echo 'Signed package indexes and monitored upstream releases are unchanged.' >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo 'changed=true' >> "$GITHUB_OUTPUT"
-            echo 'Observed new input state. See the upstream-state artifact.' >> "$GITHUB_STEP_SUMMARY"
-          fi
+          python3 ci/changes.py previous/inputs.json inputs.json | tee -a "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: upstream-state
@@ -47,3 +43,5 @@ jobs:
     needs: observe
     if: needs.observe.outputs.changed == 'true'
     uses: ./.github/workflows/build.yml
+    with:
+      suite: ${{ needs.observe.outputs.suite }}

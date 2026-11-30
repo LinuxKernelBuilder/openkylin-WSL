@@ -2,7 +2,7 @@
 
 从签名软件源构建 Nile，或校验并适配固定版本的上游镜像，打包为可双击安装的 `.wsl` 和可供 `wsl --import` 使用的 `.tar.gz`。两种扩展名对应相同内容。首次启动时自行创建普通用户和密码，WSL 启用 systemd。
 
-[English guide](docs/README.en.md) · [软件源、签名与安全说明](SECURITY.md) · [各提交的实际测试结果](../../actions/workflows/build.yml)
+[English guide](docs/README.en.md) · [软件源、签名与安全说明](SECURITY.md) · [各提交的实际测试结果](https://github.com/LinuxKernelBuilder/openkylin-WSL/actions/workflows/build.yml)
 
 ## 构建范围
 
@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | 3.0 Huanghe | AMD64 | 官方 WSL 输入，固定摘要，清除预设账户并修复 systemd 软件包记录 | Linux 构建、WSL 2 安装及导入 |
 | 2.0 Nile | AMD64 | 签名 APT，基础版或网络工具版 | 原生 Linux 构建、WSL 2 安装及导入 |
-| 2.0 Nile | ARM64 | 签名 APT，基础版 | 原生 Linux 构建和账户测试，Windows ARM64 待实测 |
+| 2.0 Nile | ARM64 | 签名 APT，基础版 | 原生 Linux 构建和账户测试，Windows ARM64 按运行器 WSL 2 探测结果执行 |
 | 2.0 Nile | AMD64 | 关联仓库 v1.1.0 固定摘要的 RootFS | Linux 校验、WSL 2 安装及导入 |
 | Yangtze | AMD64 | 原有 Multistrap 配置 | 历史入口，独立于新版流程 |
 
@@ -54,7 +54,7 @@ wsl -d openKylin-import -u root -- /usr/lib/wsl/openkylin-oobe
 (cd dist-huanghe && sha256sum -c SHA256SUMS)
 ```
 
-默认构建 Nile 基础版。ARM64 原生机器可执行 `./build-wsl.sh --suite nile --arch arm64`。AMD64 可加 `--profile network` 安装 curl、iproute2 和 iputils-ping。可用 `--mirror https://mirrors.hust.edu.cn/openkylin` 指定镜像站。所有镜像站使用同一套签名和摘要检查。每套产物包含双格式镜像、SHA-256 清单及 CycloneDX 软件包清单。
+默认构建 Nile 基础版。ARM64 原生机器可执行 `./build-wsl.sh --suite nile --arch arm64`。AMD64 可加 `--profile network` 安装 curl、iproute2 和 iputils-ping。可用 `--mirror https://mirrors.hust.edu.cn/openkylin` 指定镜像站。所有镜像站使用同一套签名和摘要检查。可用 `--cache-dir DIR` 保存固定摘要的输入文件，缓存命中仍会复验。每套产物包含双格式镜像、SHA-256 清单及 CycloneDX 软件包清单。
 
 ## Actions 自动化
 

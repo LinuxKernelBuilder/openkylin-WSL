@@ -34,4 +34,5 @@ if __name__ == "__main__":
     matrices = select(**vars(args.parse_args()))
     for job, matrix in matrices.items():
         print(f"{job}=" + json.dumps(matrix, separators=(",", ":")))
+    print("has_arm=" + str(any(row["arch"] == "arm64" for row in matrices["linux"]["include"])).lower())
     print("has_windows=" + str(bool(matrices["windows"]["include"])).lower())
