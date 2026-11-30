@@ -30,8 +30,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {suite: huanghe, arch: amd64, source: packages, runner: ubuntu-24.04}
-          - {suite: huanghe, arch: arm64, source: packages, runner: ubuntu-24.04-arm}
+          - {suite: huanghe, arch: amd64, source: official, runner: ubuntu-24.04}
+          - {suite: nile, arch: arm64, source: packages, runner: ubuntu-24.04-arm}
+          - {suite: nile, arch: amd64, source: packages, runner: ubuntu-24.04}
           - {suite: nile, arch: amd64, source: upstream, runner: ubuntu-24.04}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 50
@@ -44,7 +45,7 @@ jobs:
         run: sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.suite }}-${{ matrix.arch }}
+          name: ${{ matrix.suite }}-${{ matrix.arch }}-${{ matrix.source }}
           path: dist/
           compression-level: 0
           if-no-files-found: error
@@ -52,19 +53,20 @@ jobs:
 
   windows:
     needs: build
+    if: ${{ !cancelled() && needs.build.result != 'skipped' }}
     runs-on: windows-2025
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        suite: [huanghe, nile]
+        artifact: [huanghe-amd64-official, nile-amd64-packages, nile-amd64-upstream]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ matrix.suite }}-amd64
+          name: ${{ matrix.artifact }}
           path: dist
       - run: |
           py -3.12 -m pip install --only-binary=:all: --no-deps --require-hashes -r tests/windows-requirements.txt
@@ -81,7 +83,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: huanghe-amd64
+          name: huanghe-amd64-official
           path: dist
       - run: cd dist && sha256sum -c SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

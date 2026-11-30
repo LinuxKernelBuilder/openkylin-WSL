@@ -20,11 +20,23 @@ case "$source_mode" in
         layout=()
         # The hook receives the target directory from mmdebstrap.
         # shellcheck disable=SC2016
-        if [[ $arch == amd64 ]]; then layout+=('--setup-hook=mkdir -p "$1/lib64"'); fi
+        if [[ $suite == huanghe && $arch == amd64 ]]; then layout+=('--setup-hook=mkdir -p "$1/lib64"'); fi
         mmdebstrap "${layout[@]}" --mode=root --variant=minbase --architectures="$arch" --keyring="$keyring" \
             --aptopt='Acquire::Retries "3"' --hook-dir=/usr/share/mmdebstrap/hooks/merged-usr \
             --include=apt,bash,ca-certificates,dbus,openkylin-keyring,passwd,sudo,systemd-sysv,util-linux \
             "$suite" "$root" "${sources[@]}"
+        ;;
+    official)
+        asset=openKylin-3.0-wsl-amd64.wsl
+        fetch "https://mirror.nju.edu.cn/openkylin-cdimage/3.0/$asset" "$asset"
+        check_digest d6d0d708c54bbc643961aba21d74c0b18270715bdf2266ecec3bc55f486d07d4 "$asset"
+        tar --numeric-owner -xzf "$asset" -C "$root"
+        chown 0:0 "$root"
+        chmod 0755 "$root"
+        [[ $(chroot "$root" id -u openkylin) == 1000 ]]
+        chroot "$root" userdel --remove openkylin
+        chroot "$root" usermod --password '!' root
+        rm -rf "$root/debootstrap" "$root/root/.viminfo"
         ;;
     upstream)
         asset=openkylin-rootfs-amd64.tar.gz
@@ -55,7 +67,7 @@ chroot "$root" apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 upda
 chroot "$root" apt-get check
 chroot "$root" apt-get clean
 rm -rf "$root/var/lib/apt/lists/"* "$root/var/log/"*.log
-rm -f "$root/etc/"{resolv.conf,shadow-,gshadow-,passwd-,group-} "$root/var/lib/systemd/random-seed" \
+rm -f "$root/etc/"{resolv.conf,shadow-,gshadow-,passwd-,group-,subuid-,subgid-} "$root/var/lib/systemd/random-seed" \
     "$root/etc/ssh/"ssh_host_* "$root/var/lib/dbus/machine-id"
 : > "$root/etc/machine-id"
 /tests/image.sh "$root" "$suite" "$arch"
