@@ -20,7 +20,7 @@ while (( $# )); do
     case $1 in
         --help|-h) usage; exit 0 ;;
         --suite|--arch|--source|--mirror|--output)
-            (( $# >= 2 )) && [[ -n $2 ]] || die "Missing value for $1"
+            [[ -n ${2:-} ]] || die "Missing value for $1"
             case $1 in
                 --suite) suite=$2 ;; --arch) arch=$2 ;; --source) source_mode=$2 ;;
                 --mirror) mirror=${2%/} ;; --output) output=$2 ;;
