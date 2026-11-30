@@ -2,6 +2,7 @@ name: Engineering report
 on:
   schedule:
     - cron: '47 3 * * 1'
+    - cron: '31 4 1 * *'
   release:
     types: [published]
   workflow_dispatch:

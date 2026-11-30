@@ -28,7 +28,7 @@ jobs:
           issue=$(gh issue list --repo "$REPO" --state open --search "in:title $title" --json number,title | jq -r --arg t "$title" 'map(select(.title == $t))[0].number // empty')
           printf 'Default branch verification failed. Inspect the failed job and its diagnostic summary.\n\nLatest run: %s\n' "$RUN_URL" > "$RUNNER_TEMP/body.md"
           if [[ -n $issue ]]; then
-            gh issue edit "$issue" --repo "$REPO" --body-file "$RUNNER_TEMP/body.md"
+            gh issue comment "$issue" --repo "$REPO" --body-file "$RUNNER_TEMP/body.md"
           else
             gh issue create --repo "$REPO" --title "$title" --body-file "$RUNNER_TEMP/body.md"
           fi
