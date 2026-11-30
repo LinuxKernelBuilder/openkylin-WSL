@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 export LC_ALL=C DEBIAN_FRONTEND=noninteractive
-suite=$1 arch=$2 source_mode=$3 mirror=$4
+suite=$1 arch=$2 source_mode=$3 mirror=$4 profile=$5
 keyring=/usr/share/keyrings/openkylin-archive-keyring.gpg
 root=/build/root
 mkdir -p "$root" /out
@@ -21,9 +21,11 @@ case "$source_mode" in
         # The hook receives the target directory from mmdebstrap.
         # shellcheck disable=SC2016
         if [[ $suite == huanghe && $arch == amd64 ]]; then layout+=('--setup-hook=mkdir -p "$1/lib64"'); fi
+        packages=apt,bash,ca-certificates,dbus,openkylin-keyring,passwd,sudo,systemd-sysv,util-linux
+        if [[ $profile == network ]]; then packages+=,curl,iproute2,iputils-ping; fi
         mmdebstrap "${layout[@]}" --mode=root --variant=minbase --architectures="$arch" --keyring="$keyring" \
             --aptopt='Acquire::Retries "3"' --hook-dir=/usr/share/mmdebstrap/hooks/merged-usr \
-            --include=apt,bash,ca-certificates,dbus,openkylin-keyring,passwd,sudo,systemd-sysv,util-linux \
+            --include="$packages" \
             "$suite" "$root" "${sources[@]}"
         ;;
     official)
@@ -31,6 +33,15 @@ case "$source_mode" in
         fetch "https://mirror.nju.edu.cn/openkylin-cdimage/3.0/$asset" "$asset"
         check_digest d6d0d708c54bbc643961aba21d74c0b18270715bdf2266ecec3bc55f486d07d4 "$asset"
         tar --numeric-owner -xzf "$asset" -C "$root"
+        # The official image omits systemd's dpkg file list and maintainer files.
+        # Reinstall exactly its installed build from the verified Huanghe index.
+        deb=systemd_259.5-ok1.5_amd64.deb
+        fetch "https://archive.openkylin.top/openkylin/pool/main/s/systemd/$deb" "$root/tmp/$deb"
+        check_digest 955e2f3d5992c08accfcc7f4b6ade665a64e690aece3dd19f89974875b0765a2 "$root/tmp/$deb"
+        # shellcheck disable=SC2016 # Version is expanded by dpkg-query.
+        [[ $(chroot "$root" dpkg-query -W -f='${Version}' systemd) == 259.5-ok1.5 ]]
+        chroot "$root" dpkg -i "/tmp/$deb"
+        rm "$root/tmp/$deb"
         chown 0:0 "$root"
         chmod 0755 "$root"
         [[ $(chroot "$root" id -u openkylin) == 1000 ]]
@@ -72,6 +83,12 @@ rm -f "$root/etc/"{resolv.conf,shadow-,gshadow-,passwd-,group-,subuid-,subgid-} 
 : > "$root/etc/machine-id"
 /tests/image.sh "$root" "$suite" "$arch"
 stem="openkylin-$suite-$arch"
+if [[ $profile == network ]]; then
+    stem+=-network
+    chroot "$root" ip -V
+    chroot "$root" ping -V
+    chroot "$root" curl --version
+fi
 python3 /builder/sbom.py "$root" "$stem" > "/out/$stem.cdx.json"
 tar --numeric-owner --sort=name --one-file-system --exclude='./dev/*' \
     -C "$root" -cf - . | pigz -n > "/out/$stem.wsl"

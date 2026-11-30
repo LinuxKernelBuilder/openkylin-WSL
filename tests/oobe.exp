@@ -1,0 +1,35 @@
+#!/usr/bin/expect -f
+# Exercise the packaged tar in disposable Linux userspace on its native CPU.
+# Windows first-launch integration is checked separately.
+set timeout 45
+set image [lindex $argv 0]
+set password [exec openssl rand -hex 24]
+log_user 0
+spawn docker run --rm -it $image bash -ec {
+    /usr/lib/wsl/openkylin-oobe
+    /usr/lib/wsl/openkylin-oobe
+    test "$(id -u ciuser)" = 1000
+    test "$(stat -c %a /home/ciuser)" = 750
+    id -nG ciuser | tr ' ' '\n' | grep -qx sudo
+    passwd -S ciuser | grep -q '^ciuser P '
+    echo OOBE_OK
+}
+expect {
+    "New UNIX username:" { send "root\r" }
+    timeout { exit 1 }
+    eof { exit 1 }
+}
+expect "Choose an unused lowercase UNIX username."
+expect "New UNIX username:"
+send "ciuser\r"
+expect "New password:"
+send "$password\r"
+expect "Retype new password:"
+send "$password\r"
+expect {
+    "OOBE_OK" {}
+    timeout { exit 1 }
+    eof { exit 1 }
+}
+expect eof
+exit [lindex [wait] 3]

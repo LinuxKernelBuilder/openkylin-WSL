@@ -4,7 +4,7 @@ set -euo pipefail
 usage() {
     cat <<'HELP'
 build-wsl.sh [--suite huanghe|nile] [--arch amd64|arm64]
-             [--source packages|upstream|official] [--mirror HTTPS_URL] [--output NEW_DIR]
+             [--source packages|upstream|official] [--profile base|network] [--mirror HTTPS_URL] [--output NEW_DIR]
 Defaults: nile, native architecture, packages, suite-specific mirror, ./dist.
 Optional fixed inputs: upstream (Nile amd64 v1.1.0), official (Huanghe amd64 WSL).
 Requires Docker with a native Linux engine for the selected architecture.
@@ -14,15 +14,16 @@ die() { echo "$*" >&2; exit 1; }
 suite=nile
 case $(uname -m) in x86_64) arch=amd64 ;; arm64|aarch64) arch=arm64 ;; *) arch=unsupported ;; esac
 source_mode=packages
+profile=base
 mirror=
 output=dist
 while (( $# )); do
     case $1 in
         --help|-h) usage; exit 0 ;;
-        --suite|--arch|--source|--mirror|--output)
+        --suite|--arch|--source|--profile|--mirror|--output)
             [[ -n ${2:-} ]] || die "Missing value for $1"
             case $1 in
-                --suite) suite=$2 ;; --arch) arch=$2 ;; --source) source_mode=$2 ;;
+                --profile) profile=$2 ;; --suite) suite=$2 ;; --arch) arch=$2 ;; --source) source_mode=$2 ;;
                 --mirror) mirror=${2%/} ;; --output) output=$2 ;;
             esac
             shift 2 ;;
@@ -32,6 +33,10 @@ done
 case "$suite/$arch/$source_mode" in
     huanghe/amd64/packages|huanghe/arm64/packages|huanghe/amd64/official|nile/amd64/upstream|nile/amd64/packages|nile/arm64/packages) ;;
     *) die "Unconfigured suite/architecture/source combination" ;;
+esac
+case "$profile/$suite/$source_mode" in
+    base/*|network/nile/packages) ;;
+    *) die "Network profile requires signed Nile packages" ;;
 esac
 if [[ -z $mirror ]]; then
     case $suite/$source_mode in
@@ -55,7 +60,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 docker build --iidfile "$tmp/image" -f "$project/builder/Dockerfile" "$project"
 container=$(docker create --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
-    "$(cat "$tmp/image")" "$suite" "$arch" "$source_mode" "$mirror")
+    "$(cat "$tmp/image")" "$suite" "$arch" "$source_mode" "$mirror" "$profile")
 docker start --attach "$container"
 [[ $(docker inspect --format '{{.State.ExitCode}}' "$container") == 0 ]] || die "Builder failed"
 mkdir -p -- "$(dirname "$output")"

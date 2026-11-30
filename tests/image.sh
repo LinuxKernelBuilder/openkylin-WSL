@@ -14,7 +14,8 @@ done
 chroot "$root" test -x /sbin/init
 chroot "$root" test -x /usr/lib/wsl/openkylin-oobe
 chroot "$root" visudo -c
-[[ -z $(chroot "$root" dpkg --audit) ]]
+audit=$(chroot "$root" dpkg --audit)
+if [[ -n $audit ]]; then echo "$audit" >&2; exit 1; fi
 chroot "$root" getent group sudo
 grep -Fx 'systemd=true' "$root/etc/wsl.conf"
 grep -Fx 'defaultUid=1000' "$root/etc/wsl-distribution.conf"
