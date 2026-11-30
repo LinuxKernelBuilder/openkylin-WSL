@@ -24,9 +24,9 @@ Huanghe 从软件包引导的实验入口使用 [openKylin 构建归档](https:/
 
 ## 关联 RootFS
 
-上游 `v1.1.0` 是预发行版，提供 `openkylin-rootfs-amd64.tar.gz` 和 `openkylin-rootfs-arm64.tar.gz`。对应的构建脚本选择 Nile，包含 proposed 与第三方源。此处只接入已检查的 AMD64 文件，下载后先校验 SHA-256，再解包，替换镜像内的源并运行严格 APT 更新。根文件系统中的既有软件包继承自上游构建，更新源配置不会重新认证这些文件。[上游构建脚本](https://github.com/LinuxKernelBuilder/openkylin-rootfs/blob/6e38dca2cddf21fab7fa48a35a63a0fdc3014ca8/build.sh) · [上游发布资产](https://github.com/LinuxKernelBuilder/openkylin-rootfs/releases/tag/v1.1.0)
+正式版 `v1.2.0` 对应构建提交 `9e99f6a2ebec2ef01287a5595666362c933a001e`，为 Nile 提供 AMD64、ARM64 的 standard 和 minimal。每套发布 tar.gz、软件包版本清单和 SHA-256 清单。本项目选用 AMD64 standard 作为可选 WSL 输入。上游的构建版本号与 Linux 发行版版本号分开记录。[上游发布资产](https://github.com/LinuxKernelBuilder/openkylin-rootfs/releases/tag/v1.2.0) · [固定版本构建脚本](https://github.com/LinuxKernelBuilder/openkylin-rootfs/blob/9e99f6a2ebec2ef01287a5595666362c933a001e/build.sh)
 
-AMD64 输入的项目固定摘要为 `ec8508c53f7ceaed42aca63c1d3f1e275cd75f93606c283db1fae9a03552c8cf`。这是本项目对下载样本的 SHA-256 固定值。上游该次发布未提供独立签名或 SHA-256 清单。默认构建从签名软件源引导 Nile。
+本仓库保存已审阅的 [SHA-256 清单](builder/nile-amd64.sha256)。构建先逐字节比对上游清单，再校验 tar.gz 和 manifest.tsv。解包后从 dpkg 数据库重建包名、版本、架构三列并与上游清单比对。AMD64 standard 归档 SHA-256 为 `85fe5ddff57d80ac7f4dfeba84d50578ed44a871837b3c1e3779795a1b8c8e12`。输入的信任边界包括上游发布账户及本仓库对固定摘要的审核。默认构建从签名软件源引导 Nile。
 
 ## 账户、权限与发布
 

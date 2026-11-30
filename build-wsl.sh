@@ -6,7 +6,7 @@ usage() {
 build-wsl.sh [--suite huanghe|nile] [--arch amd64|arm64]
              [--source packages|upstream|official] [--profile base|network] [--mirror HTTPS_URL] [--cache-dir DIR] [--output NEW_DIR]
 Defaults: nile, native architecture, packages, suite-specific mirror, ./dist.
-Optional fixed inputs: upstream (Nile amd64 v1.1.0), official (Huanghe amd64 WSL).
+Optional fixed inputs: upstream (Nile amd64 v1.2.0), official (Huanghe amd64 WSL).
 Requires Docker with a native Linux engine for the selected architecture.
 HELP
 }

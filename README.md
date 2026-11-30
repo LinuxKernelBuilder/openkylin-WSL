@@ -11,7 +11,7 @@
 | 3.0 Huanghe | AMD64 | 官方 WSL 输入，固定摘要，清除预设账户并修复 systemd 软件包记录 | Linux 构建、WSL 2 安装及导入 |
 | 2.0 Nile | AMD64 | 签名 APT，基础版或网络工具版 | 原生 Linux 构建、WSL 2 安装及导入 |
 | 2.0 Nile | ARM64 | 签名 APT，基础版 | 原生 Linux 构建和账户测试，Windows ARM64 按运行器 WSL 2 探测结果执行 |
-| 2.0 Nile | AMD64 | 关联仓库 v1.1.0 固定摘要的 RootFS | Linux 校验、WSL 2 安装及导入 |
+| 2.0 Nile | AMD64 | 关联仓库 v1.2.0 固定摘要的 RootFS | Linux 校验、WSL 2 安装及导入 |
 | Yangtze | AMD64 | 原有 Multistrap 配置 | 历史入口，独立于新版流程 |
 
 表内列出工作流覆盖的检查。请打开相应提交的 Actions 记录确认是否通过。版本取自签名发行元数据及镜像内 `os-release`。上游提供更多架构的软件包，当前矩阵只列出本项目配置的组合。

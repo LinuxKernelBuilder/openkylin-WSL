@@ -54,10 +54,19 @@ case "$source_mode" in
         rm -rf "$root/debootstrap" "$root/root/.viminfo"
         ;;
     upstream)
-        asset=openkylin-rootfs-amd64.tar.gz
-        pinned_file "$asset" ec8508c53f7ceaed42aca63c1d3f1e275cd75f93606c283db1fae9a03552c8cf \
-            "https://github.com/LinuxKernelBuilder/openkylin-rootfs/releases/download/v1.1.0/$asset"
-        tar --numeric-owner -xzf "$asset" -C "$root"
+        stem=openkylin-rootfs-amd64
+        upstream=https://github.com/LinuxKernelBuilder/openkylin-rootfs/releases/download/v1.2.0
+        fetch "$upstream/$stem.sha256" "$stem.sha256"
+        cmp /builder/nile-amd64.sha256 "$stem.sha256"
+        while read -r digest filename; do
+            pinned_file "$filename" "$digest" "$upstream/$filename"
+        done < /builder/nile-amd64.sha256
+        sha256sum --check --strict "$stem.sha256"
+        tar --numeric-owner -xzf "$stem.tar.gz" -C "$root"
+        # shellcheck disable=SC2016 # dpkg-query expands the package fields.
+        chroot "$root" dpkg-query -W -f='${db:Status-Status}\t${Package}\t${Version}\t${Architecture}\n' |
+            awk -F '\t' '$1 == "installed" {print $2 "\t" $3 "\t" $4}' | sort > installed.tsv
+        diff -u "$stem.manifest.tsv" installed.tsv
         ;;
     *) exit 2 ;;
 esac
