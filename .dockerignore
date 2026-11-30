@@ -1,0 +1,7 @@
+**
+!builder/
+!builder/**
+!overlay/
+!overlay/**
+!tests/
+!tests/image.sh

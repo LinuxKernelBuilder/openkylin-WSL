@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    cat <<'HELP'
+build-wsl.sh [--suite huanghe|nile] [--arch amd64|arm64]
+             [--source packages|upstream] [--mirror HTTPS_URL] [--output NEW_DIR]
+Defaults: huanghe, native architecture, packages, dotsrc mirror, ./dist.
+Nile is available as the fixed upstream amd64 v1.1.0 input only.
+Requires Docker with a native Linux engine for the selected architecture.
+HELP
+}
+die() { echo "$*" >&2; exit 1; }
+suite=huanghe
+case $(uname -m) in x86_64) arch=amd64 ;; arm64|aarch64) arch=arm64 ;; *) arch=unsupported ;; esac
+source_mode=packages
+mirror=https://mirrors.dotsrc.org/openkylin
+output=dist
+while (( $# )); do
+    case $1 in
+        --help|-h) usage; exit 0 ;;
+        --suite|--arch|--source|--mirror|--output)
+            (( $# >= 2 )) && [[ -n $2 ]] || die "Missing value for $1"
+            case $1 in
+                --suite) suite=$2 ;; --arch) arch=$2 ;; --source) source_mode=$2 ;;
+                --mirror) mirror=${2%/} ;; --output) output=$2 ;;
+            esac
+            shift 2 ;;
+        *) die "Unknown option: $1" ;;
+    esac
+done
+case "$suite/$arch/$source_mode" in
+    huanghe/amd64/packages|huanghe/arm64/packages|nile/amd64/upstream) ;;
+    *) die "Unconfigured suite/architecture/source combination" ;;
+esac
+[[ $mirror =~ ^https://[a-zA-Z0-9.-]+(/[a-zA-Z0-9._/-]+)?$ ]] || die "Expected an HTTPS mirror"
+[[ ! -e $output && ! -L $output ]] || die "Output already exists: $output"
+project=$(cd "$(dirname "$0")" && pwd)
+native=$(docker version --format '{{.Server.Arch}}')
+[[ $arch == "$native" ]] || die "Use a native $arch engine (found $native)"
+tmp=$(mktemp -d)
+container=
+cleanup() {
+    if [[ -n $container ]]; then docker rm -f "$container" >/dev/null || true; fi
+    rm -rf -- "$tmp"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+docker build --iidfile "$tmp/image" -f "$project/builder/Dockerfile" "$project"
+container=$(docker create --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
+    "$(cat "$tmp/image")" "$suite" "$arch" "$source_mode" "$mirror")
+docker start --attach "$container"
+[[ $(docker inspect --format '{{.State.ExitCode}}' "$container") == 0 ]] || die "Builder failed"
+mkdir -p -- "$(dirname "$output")"
+# Reserve the destination before copying to avoid mixing concurrent builds.
+mkdir -- "$output"
+if ! docker cp "$container:/out/." "$output/"; then
+    rm -rf -- "$output"
+    die "Could not copy artifacts"
+fi

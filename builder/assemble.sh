@@ -1,0 +1,62 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+suite=$1 arch=$2 source_mode=$3 mirror=$4
+keyring=/usr/share/keyrings/openkylin-archive-keyring.gpg
+root=/build/root
+mkdir -p "$root" /out
+cd /build
+# shellcheck source=builder/archive.sh
+source /builder/archive.sh
+prepare_archive "$mirror" "$keyring" "$suite" "$arch"
+sources=()
+for pocket in "$suite" "$suite-updates" "$suite-security"; do
+    sources+=("deb [arch=$arch signed-by=$keyring] $mirror $pocket main cross pty")
+done
+case "$source_mode" in
+    packages)
+        mmdebstrap --mode=root --variant=minbase --architectures="$arch" --keyring="$keyring" \
+            --aptopt='Acquire::Retries "3"' --hook-dir=/usr/share/mmdebstrap/hooks/merged-usr \
+            --include=apt,bash,ca-certificates,dbus,openkylin-keyring,passwd,sudo,systemd-sysv,util-linux \
+            "$suite" "$root" "${sources[@]}"
+        ;;
+    upstream)
+        asset=openkylin-rootfs-amd64.tar.gz
+        fetch "https://github.com/LinuxKernelBuilder/openkylin-rootfs/releases/download/v1.1.0/$asset" "$asset"
+        check_digest ec8508c53f7ceaed42aca63c1d3f1e275cd75f93606c283db1fae9a03552c8cf "$asset"
+        tar --numeric-owner -xzf "$asset" -C "$root"
+        ;;
+    *) exit 2 ;;
+esac
+
+# Only the pinned distribution key can authorize the configured archives.
+rm -f "$root/etc/apt/sources.list.d/"*.{sources,list}
+install -m 0644 "$keyring" "$root$keyring"
+printf '%s\n' "${sources[@]}" > "$root/etc/apt/sources.list"
+cp -a /overlay/. "$root/"
+chmod 0644 "$root/etc/"{wsl.conf,wsl-distribution.conf}
+chmod 0755 "$root/usr/lib/wsl/openkylin-oobe"
+for unit in systemd-resolved.service systemd-networkd.service NetworkManager.service \
+    systemd-tmpfiles-{setup,clean,setup-dev-early,setup-dev}.service systemd-tmpfiles-clean.timer tmp.mount; do
+    for scope in system user; do
+        install -d "$root/etc/systemd/$scope"
+        ln -sfn /dev/null "$root/etc/systemd/$scope/$unit"
+    done
+done
+rm -f "$root/etc/resolv.conf"
+cp -L /etc/resolv.conf "$root/etc/resolv.conf"
+chroot "$root" apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update
+chroot "$root" apt-get check
+chroot "$root" apt-get clean
+rm -rf "$root/var/lib/apt/lists/"* "$root/var/log/"*.log
+rm -f "$root/etc/"{resolv.conf,shadow-,gshadow-,passwd-,group-} "$root/var/lib/systemd/random-seed" \
+    "$root/etc/ssh/"ssh_host_* "$root/var/lib/dbus/machine-id"
+: > "$root/etc/machine-id"
+/tests/image.sh "$root" "$suite" "$arch"
+stem="openkylin-$suite-$arch"
+python3 /builder/sbom.py "$root" "$stem" > "/out/$stem.cdx.json"
+tar --numeric-owner --sort=name --one-file-system --exclude='./dev/*' \
+    -C "$root" -cf - . | pigz -n > "/out/$stem.wsl"
+cd /out
+ln "$stem.wsl" "$stem.tar.gz"
+sha256sum "$stem.wsl" "$stem.tar.gz" "$stem.cdx.json" > SHA256SUMS
