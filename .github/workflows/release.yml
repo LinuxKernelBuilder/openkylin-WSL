@@ -1,4 +1,5 @@
 name: Stage tested release
+run-name: Stage ${{ github.ref_name }}
 on:
   push:
     tags: ['wsl-v*']
@@ -9,6 +10,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   plan:
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     outputs:
       rc: ${{ steps.plan.outputs.rc }}
@@ -46,6 +50,7 @@ jobs:
     runs-on: ubuntu-24.04
     environment: release
     permissions:
+      actions: read
       contents: write
       id-token: write
       attestations: write
@@ -92,6 +97,8 @@ jobs:
               .tag_name | select(startswith($prefix) and (ltrimstr($prefix) | test("^[1-9][0-9]*$")))' |
             sort -V | tail -1)
           test -n "$rc"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=push&head_sha=$GITHUB_SHA&status=success&per_page=100" |
+            jq -es --arg title "Stage $rc" 'any(.[].workflow_runs[]; .display_title == $title)'
           gh release download "$rc" --dir dist
           bash ci/verify-release.sh dist "$rc" "$GITHUB_SHA"
           rm dist/SHA256SUMS.sigstore.json dist/manifest.json
@@ -136,8 +143,20 @@ jobs:
           digest=$(jq -er '.ModernDistributions.openKylin[0].Amd64Url.Sha256' public-manifest.json)
           curl -fsSL --retry 4 --retry-all-errors "$url" -o public.wsl
           echo "$digest  public.wsl" | sha256sum -c -
-  refresh-site:
+  public-windows:
     needs: [plan, release]
+    if: needs.plan.outputs.rc == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          py -3.12 -m pip install --only-binary=:all: --no-deps --require-hashes -r tests/windows-requirements.txt
+      - run: py -3.12 tests/windows.py --public-manifest "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME/manifest.json"
+  refresh-site:
+    needs: [plan, public-windows]
     if: needs.plan.outputs.rc == 'true' && vars.ENABLE_ENGINEERING_PAGES == 'true'
     runs-on: ubuntu-24.04
     permissions:

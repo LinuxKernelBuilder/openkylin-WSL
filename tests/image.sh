@@ -9,6 +9,7 @@ grep '^PRETTY_NAME=' "$root/usr/lib/os-release"
 grep -Fx "VERSION_CODENAME=$suite" "$root/usr/lib/os-release"
 awk -F: '$2 !~ /^[!*]+$/ {bad=1} END {exit (NR==0 || bad)}' "$root/etc/shadow"
 awk -F: '$1=="root" && $3==0 {root++} ($3>=1000 && $3<65534) || ($3==0 && $1!="root") {bad=1} END {exit (root!=1 || bad)}' "$root/etc/passwd"
+[[ ! -e $root/etc/hostname && ! -L $root/etc/hostname ]]
 [[ ! -e $root/etc/resolv.conf && ! -L $root/etc/resolv.conf ]]
 [[ -z $(find "$root/boot" -type f -print -quit) ]]
 for file in wsl.conf wsl-distribution.conf; do

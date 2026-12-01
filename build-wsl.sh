@@ -48,7 +48,11 @@ if [[ -z $mirror ]]; then
 fi
 [[ $mirror =~ ^https://[a-zA-Z0-9.-]+(/[a-zA-Z0-9._/-]+)?$ ]] || die "Expected an HTTPS mirror"
 [[ ! -e $output && ! -L $output ]] || die "Output already exists: $output"
-[[ -z ${SOURCE_DATE_EPOCH:-} || $SOURCE_DATE_EPOCH =~ ^[0-9]{1,10}$ ]] || die "Invalid SOURCE_DATE_EPOCH"
+if [[ -z ${SOURCE_DATE_EPOCH:-} ]]; then
+    unset SOURCE_DATE_EPOCH
+elif [[ ! $SOURCE_DATE_EPOCH =~ ^[0-9]{1,10}$ ]]; then
+    die "Invalid SOURCE_DATE_EPOCH"
+fi
 project=$(cd "$(dirname "$0")" && pwd)
 native=$(docker version --format '{{.Server.Arch}}')
 [[ $arch == "$native" ]] || die "Use a native $arch engine (found $native)"
@@ -62,7 +66,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 docker build --iidfile "$tmp/image" -f "$project/builder/Dockerfile" "$project"
-container=$(docker create -e SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-}" --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
+container=$(docker create --env SOURCE_DATE_EPOCH --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
     "$(cat "$tmp/image")" "$suite" "$arch" "$source_mode" "$mirror" "$profile")
 if [[ -n $cache_dir ]]; then
     mkdir -p -- "$cache_dir"

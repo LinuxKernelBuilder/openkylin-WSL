@@ -85,11 +85,16 @@ def check_backup(name, directory):
 
 
 def check_local_manifest(dist):
+    with tempfile.TemporaryDirectory() as temp:
+        manifest = Path(temp) / "manifest.json"
+        subprocess.run([sys.executable, "ci/report.py", dist, "--test-manifest", manifest], check=True)
+        check_manifest(manifest.as_uri())
+
+
+def check_manifest(url):
     name = "openKylin-manifest-" + uuid.uuid4().hex
     with tempfile.TemporaryDirectory() as temp:
         directory = Path(temp)
-        manifest = directory / "manifest.json"
-        subprocess.run([sys.executable, "ci/report.py", dist, "--test-manifest", manifest], check=True)
         setting = "DistributionListUrl"
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Lxss",
                             access=winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE) as key:
@@ -97,7 +102,7 @@ def check_local_manifest(dist):
                 previous = winreg.QueryValueEx(key, setting)
             except FileNotFoundError:
                 previous = None
-            winreg.SetValueEx(key, setting, 0, winreg.REG_SZ, manifest.as_uri())
+            winreg.SetValueEx(key, setting, 0, winreg.REG_SZ, url)
             try:
                 if "openKylin-Huanghe" not in wsl("--list", "--online", capture=True):
                     raise ValueError("WSL did not discover the generated manifest")
@@ -173,4 +178,8 @@ def smoke(dist):
 
 
 if __name__ == "__main__":
-    smoke(Path(sys.argv[1]).resolve())
+    if len(sys.argv) == 3 and sys.argv[1] == "--public-manifest":
+        os.environ["WSL_UTF8"] = "1"
+        check_manifest(sys.argv[2])
+    else:
+        smoke(Path(sys.argv[1]).resolve())

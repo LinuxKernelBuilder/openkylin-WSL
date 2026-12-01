@@ -136,6 +136,7 @@ jobs:
         run: |
           python3 ci/report.py dist
           cat dist/build-info.json >> "$GITHUB_STEP_SUMMARY"
+          jq '{pocket,date,indexed_package_arch_pairs,matched_installed_packages,installed_packages,newer_security_versions}' dist/security-updates.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Store one copy of the verified image
         working-directory: dist
         run: |

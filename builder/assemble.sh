@@ -91,7 +91,7 @@ chroot "$root" apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 upda
 chroot "$root" apt-get check
 chroot "$root" apt-get clean
 rm -f "$root/var/log/"*.log
-rm -f "$root/etc/"{resolv.conf,shadow-,gshadow-,passwd-,group-,subuid-,subgid-} "$root/var/lib/systemd/random-seed" \
+rm -f "$root/etc/"{hostname,resolv.conf,shadow-,gshadow-,passwd-,group-,subuid-,subgid-} "$root/var/lib/systemd/random-seed" \
     "$root/etc/ssh/"ssh_host_* "$root/var/lib/dbus/machine-id"
 : > "$root/etc/machine-id"
 /tests/image.sh "$root" "$suite" "$arch"

@@ -2,7 +2,9 @@
 import hashlib
 import io
 import json
+import os
 import shutil
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -19,6 +21,42 @@ class PipelineTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+
+    def test_builder_omits_empty_epoch_from_package_tools(self):
+        docker = self.root / "docker"
+        docker.write_text("""#!/bin/sh
+case "$1" in
+    version) echo amd64 ;;
+    build) echo test > "$3" ;;
+    create)
+        shift
+        while [ "$#" -gt 0 ]; do
+            case "$1" in
+                -e|--env)
+                    case "$2" in
+                        SOURCE_DATE_EPOCH) echo "${SOURCE_DATE_EPOCH-unset}" > "$TRACE" ;;
+                        SOURCE_DATE_EPOCH=*) echo "${2#*=}" > "$TRACE" ;;
+                    esac
+                    shift ;;
+            esac
+            shift
+        done
+        exit 97 ;;
+esac
+""")
+        docker.chmod(0o755)
+        trace = self.root / "epoch"
+        for value, expected in ((None, "unset"), ("", "unset"), ("1234", "1234")):
+            with self.subTest(value=value):
+                trace.write_text("unset")
+                env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}", TRACE=str(trace))
+                env.pop("SOURCE_DATE_EPOCH", None)
+                if value is not None:
+                    env["SOURCE_DATE_EPOCH"] = value
+                result = subprocess.run(["bash", "build-wsl.sh", "--arch", "amd64",
+                                         "--output", str(self.root / "out")], env=env, capture_output=True)
+                self.assertEqual(result.returncode, 97)
+                self.assertEqual(trace.read_text().strip(), expected)
 
     def test_restore_from_compact_bundle_and_reject_changed_files(self):
         image = self.root / "test.wsl"

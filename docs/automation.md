@@ -10,8 +10,8 @@
 | 每六小时或手动检查上游 | 验证两个套件、三个 pocket 的签名及索引摘要，读取官方发行目录、关联 RootFS 预发布资产、微软 WSL 发版和内核提交 | upstream-state 快照。与上次成功观察相比有变化时构建受影响的套件 |
 | 每周 | 从相同未压缩镜像对比三个压缩等级，固定两个线程，每档三次取中位数。另生成仓库运行及下载报告 | benchmark.json、engineering-report |
 | 每月 | 分别对固定上游输入和 Nile 软件包配方独立构建两次，使用提交时间统一归档时间戳，比较摘要及 tar 成员 | repeat.json、packages-repeat.json，含变化类别与前 30 个路径 |
-| 候选标签 `wsl-vX.Y.Z-rc.N` | 在环境审批后，核对 Windows 测试摘要、已知较新的安全仓库版本、Critical 匹配、签名与证明，复验草稿附件 | 公开的 prerelease、公开下载地址与摘要复核 |
-| 正式标签 `wsl-vX.Y.Z` | 选择该版本编号最高的公开 RC，校验签名、同一源码提交与文件摘要，复用已实测镜像，更新 Manifest 地址并重新签名 | 正式版草稿，由维护者审阅并公开 |
+| 候选标签 `wsl-vX.Y.Z-rc.N` | 在环境审批后，核对 Windows 测试摘要、已知较新的安全仓库版本、Critical 匹配、签名与证明，复验草稿附件 | 公开的 prerelease、公开下载地址、摘要复核及新 Windows 运行器实装 |
+| 正式标签 `wsl-vX.Y.Z` | 选择该版本编号最高的公开 RC，核对该 RC 成功运行记录、签名、同一源码提交与文件摘要，复用已实测镜像，更新 Manifest 地址并重新签名 | 正式版草稿，由维护者审阅并公开 |
 | 默认分支构建失败 | 归类签名、网络、依赖、软件包及磁盘错误，按工作流复用已有故障工单 | 原始失败状态、Job Summary、指向本次运行的 Issue |
 
 计划任务由 GitHub 在默认分支上运行。仅推送 PR 分支不会启用定时任务。上游快照只记录新版本或索引变化，更新固定镜像摘要需要维护者核对来源。每周 Dependabot 可为 Actions 和构建器基础镜像建议更新。
@@ -24,6 +24,21 @@
 - **上游触发** 可由同仓库的手动 API 调度或定时观察启动。关联 RootFS 项目保持原有发布接口。设计中的组织级共享工作流、GitHub App、Projects 和自托管机器需另行部署。
 - **复现与性能** 应对照 runner 类型、镜像输入、压缩设置、包版本和提交。周期测量记录实际数据。首次基线及托管环境波动不足以推导长期性能提升。
 - **安全报告** 使用 Gitleaks 检查工作树，使用 Grype 检查候选版 SBOM。软件包版权报告区分可解析标签、需阅读版权文件及未找到声明。扫描报告和许可证标签都需要人工判读。
+
+## 核验已公开的发行附件
+
+在装有 Cosign 3、GitHub CLI 和 GNU sha256sum 的 Linux 环境中，从 Releases 页面选定实际存在的标签，下载该版本的全部附件。在附件目录运行以下命令，输入与下载页相同的标签。先按工作流身份验签，再核对文件及镜像来源。
+
+```bash
+read -rp 'Release tag: ' tag
+repo=LinuxKernelBuilder/openkylin-WSL
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity "https://github.com/$repo/.github/workflows/release.yml@refs/tags/$tag" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+sha256sum --check --strict SHA256SUMS
+gh attestation verify openkylin-huanghe-amd64.wsl --repo "$repo" \
+  --signer-workflow "$repo/.github/workflows/release.yml" --source-ref "refs/tags/$tag"
+```
 
 ## 50 项方案的落地范围
 
