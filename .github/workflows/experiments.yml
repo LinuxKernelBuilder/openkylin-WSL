@@ -1,5 +1,9 @@
 name: Compare compression and repeat builds
 on:
+  pull_request:
+    paths:
+      - 'ci/compare_images.py'
+      - '.github/workflows/experiments.yml'
   workflow_dispatch:
     inputs:
       repeat:
@@ -27,7 +31,7 @@ jobs:
           gzip -dc first/*.wsl > "$RUNNER_TEMP/fs.tar"
           python3 ci/benchmark.py "$RUNNER_TEMP/fs.tar" > benchmark.json
           cat benchmark.json >> "$GITHUB_STEP_SUMMARY"
-      - if: inputs.repeat || github.event.schedule == '41 4 1 * *'
+      - if: github.event_name == 'pull_request' || inputs.repeat || github.event.schedule == '41 4 1 * *'
         run: |
           ./build-wsl.sh --suite nile --source upstream --output second
           for dir in first second; do (cd "$dir" && sha256sum -c SHA256SUMS); done
