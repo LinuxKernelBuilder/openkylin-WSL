@@ -87,3 +87,6 @@ wsl
 - 参考 deepin-docker 制作[deepin-docker](https://github.com/BLumia/deepin-docker)
 
 - 参考[WSL 修改默认用户_wsl 设置默认用户-CSDN博客](https://blog.csdn.net/qq_37085158/article/details/131041223)  设置默认用户
+## 统一平台的 Nile 构建
+
+Actions 中的 **Consume verified Nile rootfs** 使用 openkylin-rootfs v1.2.0 的 minimal 发行资产。amd64 与 arm64 在原生运行器校验生产者摘要，再执行封装并验证包内架构。产物可从本次运行的 Artifacts 下载。历史 Yangtze 构建入口保留。
