@@ -106,7 +106,9 @@ python3 /builder/sbom.py "$root" "$stem" > "/out/$stem.cdx.json"
 python3 /builder/security_updates.py "$root" "$suite-security.release" "/out/$stem.cdx.json" "$suite" "$arch" > /out/security-updates.json
 rm -rf "$root/var/lib/apt/lists/"*
 python3 /builder/licenses.py "$root" "/out/$stem.cdx.json" > /out/package-licenses.json
-tar --numeric-owner --sort=name --one-file-system --exclude='./dev/*' --exclude='./run/*' --exclude='./tmp/*' \
+archive_time=()
+if [[ -n ${SOURCE_DATE_EPOCH:-} ]]; then archive_time+=("--mtime=@$SOURCE_DATE_EPOCH"); fi
+tar "${archive_time[@]}" --numeric-owner --sort=name --one-file-system --exclude='./dev/*' --exclude='./run/*' --exclude='./tmp/*' \
     -C "$root" -cf - . | pigz -n > "/out/$stem.wsl"
 cd /out
 ln "$stem.wsl" "$stem.tar.gz"

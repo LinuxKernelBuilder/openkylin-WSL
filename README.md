@@ -33,7 +33,7 @@ wsl -d openKylin
 
 ### 使用 tar 导入
 
-选择新的发行版名称和存放虚拟磁盘的空目录。导入方式若未自动运行首次初始化，可用 root 调用相同的交互程序。
+Actions 下载包只保存一份镜像。使用下列 tar 命令前，把已验算的 `.wsl` 复制为同名 `.tar.gz`，例如 `Copy-Item .\openkylin-huanghe-amd64.wsl .\openkylin-huanghe-amd64.tar.gz`。本地构建和 Release 提供两种文件名。选择新的发行版名称和存放虚拟磁盘的空目录。导入方式若未自动运行首次初始化，可用 root 调用相同的交互程序。
 
 ```powershell
 Get-FileHash .\openkylin-huanghe-amd64.tar.gz -Algorithm SHA256
@@ -58,7 +58,9 @@ wsl -d openKylin-import -u root -- /usr/lib/wsl/openkylin-oobe
 
 ## Actions 自动化
 
-在 **Build and test WSL → Run workflow** 选择套件、架构、配置和输入来源。PR 运行受维护矩阵。每六小时检查上游，每周生成工程报告。发布标签工作流复用同一次运行已通过测试的镜像并生成草稿。
+在 **Build and test WSL → Run workflow** 选择套件、架构、配置和输入来源。涉及代码的 PR 运行受维护矩阵。纯文档 PR 运行静态检查、单元测试和敏感信息扫描。默认分支上的定时任务每六小时检查上游，每周生成工程报告。
+
+Huanghe AMD64 候选版用 Windows 报告绑定镜像摘要，并要求本地 Manifest 安装、首次登录、tar 默认用户、导出和恢复均通过。RC 标签经过环境审批后发布预发行版，稳定标签从同一提交的已签名 RC 恢复镜像并准备正式版草稿。仓库维护者在草稿中决定正式发布时间。
 
 [生命周期能力与启用条件](docs/automation.md)
 

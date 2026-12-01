@@ -10,7 +10,18 @@ permissions:
   contents: read
   actions: read
 jobs:
+  refresh-published:
+    if: github.event_name == 'release' && vars.ENABLE_ENGINEERING_PAGES == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: gh workflow run operations.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH"
   report:
+    if: github.event_name != 'release'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

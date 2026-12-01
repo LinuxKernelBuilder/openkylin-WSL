@@ -7,6 +7,7 @@ build-wsl.sh [--suite huanghe|nile] [--arch amd64|arm64]
              [--source packages|upstream|official] [--profile base|network] [--mirror HTTPS_URL] [--cache-dir DIR] [--output NEW_DIR]
 Defaults: nile, native architecture, packages, suite-specific mirror, ./dist.
 Optional fixed inputs: upstream (Nile amd64 v1.2.0), official (Huanghe amd64 WSL).
+Optional SOURCE_DATE_EPOCH (Unix seconds) normalizes archive member timestamps.
 Requires Docker with a native Linux engine for the selected architecture.
 HELP
 }
@@ -47,6 +48,7 @@ if [[ -z $mirror ]]; then
 fi
 [[ $mirror =~ ^https://[a-zA-Z0-9.-]+(/[a-zA-Z0-9._/-]+)?$ ]] || die "Expected an HTTPS mirror"
 [[ ! -e $output && ! -L $output ]] || die "Output already exists: $output"
+[[ -z ${SOURCE_DATE_EPOCH:-} || $SOURCE_DATE_EPOCH =~ ^[0-9]{1,10}$ ]] || die "Invalid SOURCE_DATE_EPOCH"
 project=$(cd "$(dirname "$0")" && pwd)
 native=$(docker version --format '{{.Server.Arch}}')
 [[ $arch == "$native" ]] || die "Use a native $arch engine (found $native)"
@@ -60,7 +62,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 docker build --iidfile "$tmp/image" -f "$project/builder/Dockerfile" "$project"
-container=$(docker create --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
+container=$(docker create -e SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-}" --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
     "$(cat "$tmp/image")" "$suite" "$arch" "$source_mode" "$mirror" "$profile")
 if [[ -n $cache_dir ]]; then
     mkdir -p -- "$cache_dir"

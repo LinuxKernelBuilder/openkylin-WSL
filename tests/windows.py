@@ -20,7 +20,11 @@ from winpty import PtyProcess
 def wsl(*args, capture=False):
     result = subprocess.run(["wsl.exe", *map(str, args)], check=True,
                             capture_output=capture, timeout=180)
-    return result.stdout.decode("utf-8").strip() if capture else ""
+    if not capture:
+        return ""
+    # WSL CLI messages can use UTF-16LE even when Linux commands emit UTF-8.
+    encoding = "utf-16-le" if b"\x00" in result.stdout else "utf-8-sig"
+    return result.stdout.decode(encoding).lstrip("\ufeff").strip()
 
 
 def expect(proc, prompt):
