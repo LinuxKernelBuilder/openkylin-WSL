@@ -1,0 +1,52 @@
+name: Compare compression and repeat builds
+on:
+  pull_request:
+    paths:
+      - 'ci/compare_images.py'
+      - '.github/workflows/experiments.yml'
+  workflow_dispatch:
+    inputs:
+      repeat:
+        type: boolean
+        default: false
+        description: Compare two independent builds
+  schedule:
+    - cron: '13 3 * * 0'
+    - cron: '41 4 1 * *'
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Normalize tar timestamps to the source commit time
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - run: |
+          ./build-wsl.sh --suite nile --source upstream --output first
+          command -v pigz || sudo apt-get install -y pigz
+          gzip -dc first/*.wsl > "$RUNNER_TEMP/fs.tar"
+          python3 ci/benchmark.py "$RUNNER_TEMP/fs.tar" > benchmark.json
+          cat benchmark.json >> "$GITHUB_STEP_SUMMARY"
+      - if: github.event_name == 'pull_request' || inputs.repeat || github.event.schedule == '41 4 1 * *'
+        run: |
+          ./build-wsl.sh --suite nile --source upstream --output second
+          for dir in first second; do (cd "$dir" && sha256sum -c SHA256SUMS); done
+          python3 ci/compare_images.py first/*.wsl second/*.wsl > repeat.json
+          for dir in packages-a packages-b; do
+            ./build-wsl.sh --suite nile --source packages --output "$dir"
+            (cd "$dir" && sha256sum -c SHA256SUMS)
+          done
+          python3 ci/compare_images.py packages-a/*.wsl packages-b/*.wsl > packages-repeat.json
+          cat repeat.json packages-repeat.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: experiment-results
+          path: |
+            benchmark.json
+            repeat.json
+            packages-repeat.json
+          retention-days: 60

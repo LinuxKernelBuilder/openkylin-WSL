@@ -1,0 +1,35 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+[[ $EUID == 0 ]] || { echo 'Run first-time setup as root.' >&2; exit 1; }
+umask 077
+state=/var/lib/openkylin-wsl
+install -d -m 0700 "$state"
+exec 9>"$state/lock"
+flock -x 9
+if [[ -f $state/complete ]]; then
+    [[ $(id -u "$(cat "$state/complete")") == 1000 ]]
+    exit
+fi
+if [[ -f $state/pending ]]; then
+    name=$(cat "$state/pending")
+else
+    if getent passwd 1000 >/dev/null; then echo 'UID 1000 is already in use.' >&2; exit 1; fi
+    while true; do
+        read -rp 'New UNIX username: ' name || exit 1
+        if [[ $name =~ ^[a-z][a-z0-9_-]{0,30}$ ]] &&
+            ! getent passwd "$name" >/dev/null && ! getent group "$name" >/dev/null; then break; fi
+        echo 'Choose an unused lowercase UNIX username.'
+    done
+    printf '%s\n' "$name" > "$state/name.tmp"
+    mv "$state/name.tmp" "$state/pending"
+fi
+if ! getent passwd "$name" >/dev/null; then
+    useradd -m -U -u 1000 -s /bin/bash "$name"
+fi
+[[ $(id -u "$name") == 1000 ]]
+chmod 0750 "/home/$name"
+passwd "$name"
+usermod -aG sudo "$name"
+mv "$state/pending" "$state/complete"
+echo 'Account setup complete.'
