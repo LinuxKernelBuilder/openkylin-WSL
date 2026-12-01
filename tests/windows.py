@@ -1,6 +1,8 @@
-"""Exercise the exact downloaded images on a disposable x64 Windows WSL2 runner."""
+"""Exercise the exact downloaded images on a disposable Windows WSL2 runner."""
 import hashlib
 import json
+import os
+import platform
 import statistics
 import re
 import secrets
@@ -9,6 +11,7 @@ import sys
 import tempfile
 import time
 import uuid
+import winreg
 from pathlib import Path
 
 from winpty import PtyProcess
@@ -31,8 +34,11 @@ def expect(proc, prompt):
         buf = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", buf + proc.read())
 
 
-def first_login(name):
-    proc = PtyProcess.spawn(["wsl.exe", "-d", name])
+def first_login(name, *, imported=False):
+    args = ["wsl.exe", "-d", name]
+    if imported:
+        args.extend(["-u", "root", "--", "/usr/lib/wsl/openkylin-oobe"])
+    proc = PtyProcess.spawn(args)
     try:
         password = secrets.token_urlsafe(24) + "aA2!"
         for prompt, value in [("New UNIX username:", "wslcheck"),
@@ -44,14 +50,75 @@ def first_login(name):
         proc.close()
 
 
+def check_account(name):
+    for command, expected in [
+        (["id", "-un"], "wslcheck"),
+        (["id", "-u"], "1000"),
+        (["stat", "-c", "%U:%G:%a", "/home/wslcheck"], "wslcheck:wslcheck:750"),
+    ]:
+        if wsl("-d", name, "--", *command, capture=True) != expected:
+            raise ValueError(f"Unexpected account state for {command}")
+    if "sudo" not in wsl("-d", name, "--", "id", "-nG", capture=True).split():
+        raise ValueError("First user is missing the sudo group")
+
+
+def check_backup(name, directory):
+    restored = name + "-restore"
+    backup = directory / "backup.tar"
+    wsl("-d", name, "--", "sh", "-ec", "umask 077; echo restored > ~/wsl-backup-check")
+    wsl("--terminate", name)
+    wsl("--export", name, backup)
+    try:
+        wsl("--import", restored, directory / "restored", backup, "--version", "2")
+        wsl("--manage", restored, "--set-default-user", "wslcheck")
+        wsl("--terminate", restored)
+        check_account(restored)
+        wsl("-d", restored, "--", "sh", "-ec",
+            'test "$(cat ~/wsl-backup-check)" = restored && '
+            'test "$(stat -c %u:%a ~/wsl-backup-check)" = 1000:600')
+    finally:
+        subprocess.run(["wsl.exe", "--unregister", restored], timeout=60)
+
+
+def check_local_manifest(dist):
+    name = "openKylin-manifest-" + uuid.uuid4().hex
+    with tempfile.TemporaryDirectory() as temp:
+        directory = Path(temp)
+        manifest = directory / "manifest.json"
+        subprocess.run([sys.executable, "ci/report.py", dist, "--test-manifest", manifest], check=True)
+        setting = "DistributionListUrl"
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Lxss",
+                            access=winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE) as key:
+            try:
+                previous = winreg.QueryValueEx(key, setting)
+            except FileNotFoundError:
+                previous = None
+            winreg.SetValueEx(key, setting, 0, winreg.REG_SZ, manifest.as_uri())
+            try:
+                if "openKylin-Huanghe" not in wsl("--list", "--online", capture=True):
+                    raise ValueError("WSL did not discover the generated manifest")
+                wsl("--install", "-d", "openKylin-Huanghe", "--name", name,
+                    "--location", directory / "distro", "--no-launch")
+                wsl("-d", name, "-u", "root", "--", "grep", "-Fx", "VERSION_CODENAME=huanghe", "/etc/os-release")
+            finally:
+                if previous is None:
+                    winreg.DeleteValue(key, setting)
+                else:
+                    winreg.SetValueEx(key, setting, 0, previous[1], previous[0])
+                subprocess.run(["wsl.exe", "--unregister", name], timeout=60)
+
+
 def smoke(dist):
     stem = next(dist.glob("*.wsl")).stem
+    checksums = {}
     for line in (dist / "SHA256SUMS").read_text().splitlines():
         digest, name = line.split()
+        checksums[name] = digest
         with (dist / name).open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
                 raise ValueError(f"Checksum failed for {name}")
-    wsl("--version")
+    os.environ["WSL_UTF8"] = "1"
+    wsl_version = wsl("--version", capture=True)
     cold_starts = []
     for native in (True, False):
         name = "openKylin-test-" + uuid.uuid4().hex
@@ -61,15 +128,12 @@ def smoke(dist):
                     wsl("--install", "--from-file", dist / (stem + ".wsl"),
                         "--name", name, "--location", temp, "--no-launch")
                     first_login(name)
-                    wsl("--terminate", name)
-                    uid = wsl("-d", name, "--", "id", "-u", capture=True)
-                    if uid != "1000":
-                        raise ValueError(f"Unexpected default UID {uid!r}")
-                    groups = wsl("-d", name, "--", "id", "-nG", capture=True).split()
-                    if "sudo" not in groups:
-                        raise ValueError("First user is missing the sudo group")
                 else:
                     wsl("--import", name, temp, dist / (stem + ".tar.gz"), "--version", "2")
+                    first_login(name, imported=True)
+                    wsl("--manage", name, "--set-default-user", "wslcheck")
+                wsl("--terminate", name)
+                check_account(name)
                 wsl("-d", name, "-u", "root", "--", "grep", "-Fx", "systemd", "/proc/1/comm")
                 wsl("-d", name, "-u", "root", "--", "grep", "-i", "WSL2", "/proc/sys/kernel/osrelease")
                 wsl("-d", name, "-u", "root", "--", "systemd-run", "--wait", "--collect", "/bin/true")
@@ -83,10 +147,21 @@ def smoke(dist):
                         if wsl("-d", name, "--", "id", "-u", capture=True) != "1000":
                             raise RuntimeError("Default user did not survive restart")
                         cold_starts.append(round(time.monotonic() - start, 3))
+                else:
+                    with tempfile.TemporaryDirectory() as backup_dir:
+                        check_backup(name, Path(backup_dir))
             finally:
                 subprocess.run(["wsl.exe", "--unregister", name], timeout=60)
 
+    manifest_test = "outside_release_matrix"
+    if stem == "openkylin-huanghe-amd64":
+        check_local_manifest(dist)
+        manifest_test = "passed"
     Path("wsl-test.json").write_text(json.dumps({
+        "sha256": checksums[stem + ".wsl"], "windows_version": platform.version(),
+        "local_manifest_install": manifest_test,
+        "machine": platform.machine(), "wsl_version": wsl_version,
+        "tar_default_user": "passed", "export_import_account": "passed",
         "native_install": "passed", "interactive_oobe": "passed", "tar_import": "passed",
         "systemd_transient_service": "passed", "restart_seconds": cold_starts,
         "median_restart_seconds": statistics.median(cold_starts)

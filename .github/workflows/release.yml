@@ -30,6 +30,7 @@ jobs:
           name: windows-test-huanghe-amd64-official-base
           path: windows-result
       - run: |
+          python3 ci/restore_tar.py dist
           mv windows-result/wsl-test.json dist/
           (cd dist && sha256sum wsl-test.json >> SHA256SUMS)
           (cd dist && sha256sum -c SHA256SUMS)

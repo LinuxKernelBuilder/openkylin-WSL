@@ -121,6 +121,12 @@ jobs:
         run: |
           python3 ci/report.py dist
           cat dist/build-info.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Store one copy of the verified image
+        working-directory: dist
+        run: |
+          rm -- *.tar.gz
+          sed -i '/  .*\.tar\.gz$/d' SHA256SUMS
+          sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact }}
@@ -147,6 +153,7 @@ jobs:
           path: dist
       - run: |
           py -3.12 -m pip install --only-binary=:all: --no-deps --require-hashes -r tests/windows-requirements.txt
+      - run: py -3.12 ci/restore_tar.py dist
       - run: py -3.12 tests/windows.py dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -179,6 +186,8 @@ jobs:
       - if: steps.probe.outputs.available == 'true'
         run: |
           python -m pip install --only-binary=:all: --no-deps --require-hashes -r tests/windows-requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python ci/restore_tar.py dist
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests/windows.py dist
       - if: steps.probe.outputs.available == 'true'

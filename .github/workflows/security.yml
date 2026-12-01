@@ -2,12 +2,6 @@ name: Review security inputs
 on:
   workflow_call:
   pull_request:
-    paths:
-      - '.github/**'
-      - 'ci/**'
-      - 'builder/**'
-      - 'overlay/**'
-      - 'build*.sh'
   workflow_dispatch:
 
 permissions:

@@ -90,7 +90,7 @@ cp -L /etc/resolv.conf "$root/etc/resolv.conf"
 chroot "$root" apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update
 chroot "$root" apt-get check
 chroot "$root" apt-get clean
-rm -rf "$root/var/lib/apt/lists/"* "$root/var/log/"*.log
+rm -f "$root/var/log/"*.log
 rm -f "$root/etc/"{resolv.conf,shadow-,gshadow-,passwd-,group-,subuid-,subgid-} "$root/var/lib/systemd/random-seed" \
     "$root/etc/ssh/"ssh_host_* "$root/var/lib/dbus/machine-id"
 : > "$root/etc/machine-id"
@@ -103,9 +103,11 @@ if [[ $profile == network ]]; then
     chroot "$root" curl --version
 fi
 python3 /builder/sbom.py "$root" "$stem" > "/out/$stem.cdx.json"
+python3 /builder/security_updates.py "$root" "$suite-security.release" "/out/$stem.cdx.json" "$suite" "$arch" > /out/security-updates.json
+rm -rf "$root/var/lib/apt/lists/"*
 python3 /builder/licenses.py "$root" "/out/$stem.cdx.json" > /out/package-licenses.json
 tar --numeric-owner --sort=name --one-file-system --exclude='./dev/*' --exclude='./run/*' --exclude='./tmp/*' \
     -C "$root" -cf - . | pigz -n > "/out/$stem.wsl"
 cd /out
 ln "$stem.wsl" "$stem.tar.gz"
-sha256sum "$stem.wsl" "$stem.tar.gz" "$stem.cdx.json" package-licenses.json > SHA256SUMS
+sha256sum "$stem.wsl" "$stem.tar.gz" "$stem.cdx.json" package-licenses.json security-updates.json > SHA256SUMS
